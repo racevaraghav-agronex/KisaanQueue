@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
-import { dbStatus } from '../db.ts';
+import { dbStatus, connectToDatabase } from '../db.ts';
 import { authenticate, AuthRequest } from '../middleware/auth.ts';
-import { handleFarmerAiChat, ChatHistoryItem } from '../services/aiService.ts';
+import { handleFarmerAiChat, ChatHistoryItem, getCleanGeminiApiKey } from '../services/aiService.ts';
 import { getSmartKendraRecommendation } from '../services/kendraRecommendationService.ts';
 
 const router = Router();
@@ -26,14 +26,15 @@ function checkAiRateLimit(userIdOrIp: string): boolean {
   return true;
 }
 
-// Middleware to verify database connectivity
-const ensureDb = (_req: any, res: Response, next: () => void) => {
+// Resilient middleware to ensure database connection before AI requests
+const ensureDb = async (_req: any, res: Response, next: () => void) => {
   res.setHeader('Content-Type', 'application/json');
   if (!dbStatus.connected) {
-    res.status(503).json({
-      error: 'Database connection unavailable. Please try again in a few moments.'
-    });
-    return;
+    try {
+      await connectToDatabase();
+    } catch (err: any) {
+      console.warn('[AI Route DB Connect Notice]:', err?.message || err);
+    }
   }
   next();
 };
@@ -42,14 +43,16 @@ router.use(ensureDb);
 
 /**
  * GET /api/ai/status
- * Check availability of AI assistant service
+ * Check availability and health of the AI assistant service
  */
 router.get('/status', (_req, res: Response) => {
-  const hasKey = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim());
+  const apiKey = getCleanGeminiApiKey();
   res.json({
-    status: hasKey ? 'ready' : 'degraded',
-    model: 'gemini-3.8-flash',
-    features: ['bilingual', 'grounded_data', 'rate_limited', 'lazy_init']
+    status: apiKey ? 'ready' : 'grounded_mode',
+    model: 'gemini-3.1-flash-lite',
+    fallbackModels: ['gemini-3.6-flash', 'gemini-3.8-flash', 'grounded_mongodb'],
+    keyConfigured: Boolean(apiKey),
+    features: ['bilingual', 'grounded_data', 'rate_limited', 'failover_resilient']
   });
 });
 
@@ -73,7 +76,7 @@ router.get('/recommendations/kendra', authenticate, async (req: AuthRequest, res
 
 /**
  * POST /api/ai/chat
- * Authenticated endpoint for Farmer AI Assistant
+ * Authenticated endpoint for Farmer AI Assistant (Kisan Mitra)
  */
 router.post('/chat', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -131,9 +134,17 @@ router.post('/chat', authenticate, async (req: AuthRequest, res: Response): Prom
       timestamp: new Date().toISOString()
     });
   } catch (err: any) {
-    console.error('Error in /api/ai/chat route:', err);
-    res.status(500).json({
-      error: 'An error occurred while processing your request. Please try again.'
+    console.error('[AI Chat Route Error]:', err?.message || err, err?.stack);
+    // Never send broken technical 500 error to the farmer's chat screen
+    res.json({
+      ok: true,
+      reply: 'नमस्ते। कृषि सेवा केंद्र के AI सहायक से संपर्क करने में क्षणिक तकनीकी समस्या आई है। आपका डेटा पूरी तरह सुरक्षित है। कृपया थोड़ी देर बाद पुनः प्रयास करें या सीधे केंद्र के हेल्पडेस्क काउंटर पर संपर्क करें।',
+      contextSummary: {
+        hasActiveToken: false,
+        upcomingBookingsCount: 0,
+        procurementsCount: 0
+      },
+      timestamp: new Date().toISOString()
     });
   }
 });

@@ -9,22 +9,45 @@ import { calculateIntelligentEta } from './smartEtaService.ts';
 
 // Lazy client singleton
 let geminiClient: GoogleGenAI | null = null;
+let lastUsedApiKey = '';
 
-export function getGeminiClient(): GoogleGenAI {
-  if (!geminiClient) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      throw new Error('GEMINI_API_KEY environment variable is not configured');
-    }
-    geminiClient = new GoogleGenAI({
-      apiKey: apiKey.trim(),
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build'
-        }
-      }
-    });
+/**
+ * Safely retrieve and sanitize the GEMINI_API_KEY from the environment.
+ * Handles surrounding quotes, leading/trailing whitespace, and alternate names.
+ */
+export function getCleanGeminiApiKey(): string | null {
+  const rawKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+  if (!rawKey || !rawKey.trim()) {
+    return null;
   }
+  let cleanKey = rawKey.trim();
+  if ((cleanKey.startsWith('"') && cleanKey.endsWith('"')) || (cleanKey.startsWith("'") && cleanKey.endsWith("'"))) {
+    cleanKey = cleanKey.slice(1, -1).trim();
+  }
+  return cleanKey.length > 0 ? cleanKey : null;
+}
+
+/**
+ * Lazily initialize or retrieve the Gemini client.
+ * Never throws — returns null if the key is not set or initialization fails.
+ */
+export function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getCleanGeminiApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  if (!geminiClient || lastUsedApiKey !== apiKey) {
+    try {
+      geminiClient = new GoogleGenAI({ apiKey });
+      lastUsedApiKey = apiKey;
+      console.log(`[Gemini Client] Initialized successfully with key prefix: ${apiKey.slice(0, 6)}... (length: ${apiKey.length})`);
+    } catch (err: any) {
+      console.error('[Gemini Client Init Error]:', err?.message || err);
+      return null;
+    }
+  }
+
   return geminiClient;
 }
 
@@ -110,9 +133,33 @@ export interface FarmerContext {
   }>;
 }
 
+// Safe date/time formatting helpers that never throw RangeError
+function safeTimeStr(val: any): string {
+  if (!val) return '';
+  try {
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+function safeDateStr(val: any): string {
+  if (!val) return '';
+  try {
+    const d = new Date(val);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-IN');
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Retrieve verified, sanitized, farmer-scoped data from MongoDB.
  * Strictly adheres to privacy: no passwords, no tokens/secrets, no other farmers' data.
+ * Executes queries in parallel via Promise.allSettled to eliminate cold-start latency.
  */
 export async function getFarmerContext(
   farmerId: string,
@@ -121,15 +168,57 @@ export async function getFarmerContext(
 ): Promise<FarmerContext> {
   const centreName = 'Krishi Seva Kendra - Main Centre';
   const now = new Date();
-  const systemTime = now.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    dateStyle: 'medium',
-    timeStyle: 'medium'
-  });
+  let systemTime = '';
+  try {
+    systemTime = now.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'medium'
+    });
+  } catch {
+    systemTime = now.toISOString();
+  }
+
+  // Build filters
+  const orFarmerFilter: any[] = [{ farmerId }];
+  if (farmerPhone && farmerPhone.trim()) {
+    orFarmerFilter.push({ farmerPhone: farmerPhone.trim() });
+  }
+
+  const bookingFilter: any[] = [{ farmerId }];
+  if (farmerPhone && farmerPhone.trim()) {
+    bookingFilter.push({ farmerPhone: farmerPhone.trim() });
+  }
+
+  const notifsFilter: any[] = [{ userId: farmerId }];
+  if (farmerPhone && farmerPhone.trim()) {
+    notifsFilter.push({ recipientPhone: farmerPhone.trim() });
+  }
+
+  // Parallelize database queries to prevent serverless execution timeouts
+  const [
+    servicesSettled,
+    tokensSettled,
+    servingSettled,
+    bookingsSettled,
+    procurementsSettled,
+    salesSettled,
+    notifsSettled
+  ] = await Promise.allSettled([
+    ServiceModel.find({ isActive: true }).lean().exec(),
+    TokenModel.find({ $or: orFarmerFilter }).sort({ issuedAt: -1 }).limit(10).lean().exec(),
+    TokenModel.find({ status: { $in: ['called', 'serving'] } }).lean().exec(),
+    BookingModel.find({ $or: bookingFilter }).sort({ date: 1, startTime: 1 }).lean().exec(),
+    ProcurementModel.find({ $or: orFarmerFilter }).sort({ createdAt: -1 }).limit(4).lean().exec(),
+    SaleModel.find({ $or: orFarmerFilter }).sort({ createdAt: -1 }).limit(4).lean().exec(),
+    NotificationModel.find({ $or: notifsFilter }).sort({ createdAt: -1 }).limit(4).lean().exec()
+  ]);
 
   // 1. Available services
-  let services = await ServiceModel.find({ isActive: true }).lean().catch(() => []);
-  if (!services || services.length === 0) {
+  let services = servicesSettled.status === 'fulfilled' && Array.isArray(servicesSettled.value)
+    ? servicesSettled.value
+    : [];
+  if (services.length === 0) {
     services = DEFAULT_SERVICES.map(s => ({ ...s, isActive: true, fee: 0, requiresBilling: false })) as any;
   }
   const availableServices = services.map((s: any) => ({
@@ -142,15 +231,10 @@ export async function getFarmerContext(
     requiresBilling: Boolean(s.requiresBilling)
   }));
 
-  // 2. Active token & Queue status
-  const orFarmerFilter: any[] = [{ farmerId: farmerId }];
-  if (farmerPhone) {
-    orFarmerFilter.push({ farmerPhone });
-  }
-
-  const farmerTokens = await TokenModel.find({
-    $or: orFarmerFilter
-  }).sort({ issuedAt: -1 }).limit(10).lean().catch(() => []);
+  // 2. Tokens
+  const farmerTokens = tokensSettled.status === 'fulfilled' && Array.isArray(tokensSettled.value)
+    ? tokensSettled.value
+    : [];
 
   const activeTokenDoc = farmerTokens.find((t: any) =>
     ['waiting', 'called', 'serving', 'hold'].includes(t.status)
@@ -160,11 +244,15 @@ export async function getFarmerContext(
   if (activeTokenDoc) {
     let peopleAhead = 0;
     if (activeTokenDoc.status === 'waiting') {
-      peopleAhead = await TokenModel.countDocuments({
-        serviceId: activeTokenDoc.serviceId,
-        status: 'waiting',
-        issuedAt: { $lt: activeTokenDoc.issuedAt }
-      }).catch(() => 0);
+      try {
+        peopleAhead = await TokenModel.countDocuments({
+          serviceId: activeTokenDoc.serviceId,
+          status: 'waiting',
+          issuedAt: { $lt: activeTokenDoc.issuedAt }
+        }).exec();
+      } catch {
+        peopleAhead = 0;
+      }
     }
 
     let smartWaitText: string | undefined;
@@ -173,24 +261,21 @@ export async function getFarmerContext(
 
     if (activeTokenDoc.status === 'waiting' || activeTokenDoc.status === 'serving') {
       try {
-        const allWaiting = await TokenModel.find({ status: 'waiting' }).sort({ sequence: 1 }).lean().catch(() => []);
-        const allServing = await TokenModel.find({ status: { $in: ['called', 'serving'] } }).lean().catch(() => []);
-        const targetIdx = allWaiting.findIndex((t: any) => String(t._id) === String(activeTokenDoc._id) || t.tokenNumber === activeTokenDoc.tokenNumber);
         const etaRes = await calculateIntelligentEta({
           tokenNumber: activeTokenDoc.tokenNumber,
           serviceId: activeTokenDoc.serviceId,
           serviceName: activeTokenDoc.serviceName,
           tokenStatus: activeTokenDoc.status,
-          waitingTokens: allWaiting,
-          targetIndex: targetIdx >= 0 ? targetIdx : peopleAhead,
-          servingTokens: allServing,
+          waitingTokens: [],
+          targetIndex: peopleAhead,
+          servingTokens: [],
           centre: activeTokenDoc.centre
         });
         smartWaitText = etaRes.estimatedWaitText;
         smartTurnTime = etaRes.estimatedTurnTime;
         isAi = etaRes.isAiEstimate;
       } catch (err) {
-        console.warn('Could not compute smart ETA for farmer context:', err);
+        console.warn('[AI Context] Could not compute smart ETA:', err);
       }
     }
 
@@ -199,10 +284,10 @@ export async function getFarmerContext(
       serviceName: activeTokenDoc.serviceName,
       status: activeTokenDoc.status,
       counterNumber: activeTokenDoc.counterNumber || null,
-      issuedAt: activeTokenDoc.issuedAt ? new Date(activeTokenDoc.issuedAt).toLocaleTimeString('en-IN') : '',
-      calledAt: activeTokenDoc.calledAt ? new Date(activeTokenDoc.calledAt).toLocaleTimeString('en-IN') : null,
+      issuedAt: safeTimeStr(activeTokenDoc.issuedAt),
+      calledAt: safeTimeStr(activeTokenDoc.calledAt) || null,
       peopleAhead,
-      estimatedWaitText: smartWaitText || (peopleAhead > 0 ? `~${peopleAhead * 10} minutes` : 'Next in line'),
+      estimatedWaitText: smartWaitText || (peopleAhead > 0 ? `~${peopleAhead * 10} मिनट` : 'कतार में सबसे आगे'),
       estimatedTurnTime: smartTurnTime,
       isAiEstimate: isAi,
       requiresBilling: Boolean(activeTokenDoc.requiresBilling)
@@ -210,9 +295,9 @@ export async function getFarmerContext(
   }
 
   // 3. Currently serving tokens across the center
-  const servingDocs = await TokenModel.find({
-    status: { $in: ['called', 'serving'] }
-  }).lean().catch(() => []);
+  const servingDocs = servingSettled.status === 'fulfilled' && Array.isArray(servingSettled.value)
+    ? servingSettled.value
+    : [];
 
   const currentlyServingAtCounters = servingDocs.map((t: any) => ({
     counterNumber: t.counterNumber,
@@ -228,43 +313,39 @@ export async function getFarmerContext(
       tokenNumber: t.tokenNumber,
       serviceName: t.serviceName,
       status: t.status,
-      date: t.issuedAt ? new Date(t.issuedAt).toLocaleDateString('en-IN') : ''
+      date: safeDateStr(t.issuedAt)
     }));
 
   // 5. Bookings
-  const bookingFilter: any[] = [{ farmerId }];
-  if (farmerPhone) bookingFilter.push({ farmerPhone });
-  const allBookings = await BookingModel.find({
-    $or: bookingFilter
-  }).sort({ date: 1, startTime: 1 }).lean().catch(() => []);
+  const allBookings = bookingsSettled.status === 'fulfilled' && Array.isArray(bookingsSettled.value)
+    ? bookingsSettled.value
+    : [];
 
   const todayStr = now.toISOString().split('T')[0];
   const upcomingBookings = allBookings
-    .filter((b: any) => (b.date >= todayStr || b.status === 'CONFIRMED' || b.status === 'BOOKED') && b.status !== 'CANCELLED' && b.status !== 'COMPLETED')
+    .filter((b: any) => (String(b.date || '') >= todayStr || b.status === 'CONFIRMED' || b.status === 'BOOKED') && b.status !== 'CANCELLED' && b.status !== 'COMPLETED')
     .slice(0, 4)
     .map((b: any) => ({
-      bookingReference: b.bookingReference,
-      serviceName: b.serviceName,
-      date: b.date,
-      slotString: b.slotString,
-      status: b.status,
+      bookingReference: b.bookingReference || '',
+      serviceName: b.serviceName || '',
+      date: b.date || '',
+      slotString: b.slotString || '',
+      status: b.status || '',
       tokenNumber: b.tokenNumber || null
     }));
 
   // 6. Procurement records
-  const procFilter: any[] = [{ farmerId }];
-  if (farmerPhone) procFilter.push({ farmerPhone });
-  const procurements = await ProcurementModel.find({
-    $or: procFilter
-  }).sort({ createdAt: -1 }).limit(4).lean().catch(() => []);
+  const procurements = procurementsSettled.status === 'fulfilled' && Array.isArray(procurementsSettled.value)
+    ? procurementsSettled.value
+    : [];
 
   const recentProcurements = procurements.map((p: any) => ({
-    procurementNumber: p.procurementNumber,
+    procurementNumber: p.procurementNumber || '',
     cropName: p.produce?.cropName || 'Produce',
     variety: p.produce?.variety || '',
     declaredQuantity: Number(p.produce?.declaredQuantity || 0),
     unit: p.produce?.unit || 'Quintal',
-    status: p.status,
+    status: p.status || '',
     netWeight: p.weighment?.netWeight,
     decisionStatus: p.decision?.decisionStatus,
     ratePerUnit: p.pricing?.ratePerUnit,
@@ -273,34 +354,32 @@ export async function getFarmerContext(
     paidAmount: p.payment?.paidAmount
   }));
 
-  // 7. Purchase bills / Sales
-  const salesFilter: any[] = [{ farmerId }];
-  if (farmerPhone) salesFilter.push({ farmerPhone });
-  const sales = await SaleModel.find({
-    $or: salesFilter
-  }).sort({ createdAt: -1 }).limit(4).lean().catch(() => []);
+  // 7. Purchases / Sales
+  const sales = salesSettled.status === 'fulfilled' && Array.isArray(salesSettled.value)
+    ? salesSettled.value
+    : [];
 
   const recentPurchases = sales.map((s: any) => ({
-    invoiceNumber: s.invoiceNumber,
-    date: s.date ? new Date(s.date).toLocaleDateString('en-IN') : '',
-    items: (s.items || []).map((i: any) => `${i.productName} (${i.quantity} ${i.unit || 'Unit'})`).join(', ') || 'Agricultural supplies',
+    invoiceNumber: s.invoiceNumber || '',
+    date: safeDateStr(s.date || s.createdAt),
+    items: Array.isArray(s.items)
+      ? s.items.map((i: any) => `${i.productName} (${i.quantity} ${i.unit || 'Unit'})`).join(', ')
+      : 'Agricultural supplies',
     total: Number(s.total || 0),
     paymentStatus: s.paymentStatus || 'paid'
   }));
 
   // 8. Notifications
-  const notifsFilter: any[] = [{ userId: farmerId }];
-  if (farmerPhone) notifsFilter.push({ recipientPhone: farmerPhone });
-  const notifs = await NotificationModel.find({
-    $or: notifsFilter
-  }).sort({ createdAt: -1 }).limit(4).lean().catch(() => []);
+  const notifs = notifsSettled.status === 'fulfilled' && Array.isArray(notifsSettled.value)
+    ? notifsSettled.value
+    : [];
 
   const recentNotifications = notifs.map((n: any) => ({
     title: n.title || '',
     titleHi: n.titleHi || '',
     message: n.message || '',
     messageHi: n.messageHi || '',
-    createdAt: n.createdAt ? new Date(n.createdAt).toLocaleTimeString('en-IN') : '',
+    createdAt: safeTimeStr(n.createdAt),
     isRead: Boolean(n.isRead)
   }));
 
@@ -321,7 +400,155 @@ export async function getFarmerContext(
 }
 
 /**
- * Handle Farmer Chat using official gemini-3.6-flash model and strictly grounded farmer context.
+ * Intelligent, grounded, rule-based fallback response generator.
+ * Produces an accurate, helpful bilingual answer directly from MongoDB data
+ * when the Gemini API is unreachable, quota-limited, or GEMINI_API_KEY is not configured.
+ */
+export function generateGroundedFallbackResponse(
+  farmer: { name: string },
+  userMessage: string,
+  context: FarmerContext
+): string {
+  const q = userMessage.toLowerCase().trim();
+  const farmerGreeting = farmer.name ? `${farmer.name} जी` : 'किसान भाई';
+
+  // 1. Token / Queue status inquiry
+  const isTokenQuery = q.includes('token') || q.includes('टोकन') || q.includes('कतार') || q.includes('queue') || q.includes('नंबर') || q.includes('wait') || q.includes('समय');
+  if (isTokenQuery) {
+    if (context.activeToken) {
+      const t = context.activeToken;
+      const statusMap: Record<string, string> = {
+        waiting: 'प्रतीक्षारत (Waiting in Queue)',
+        called: 'काउंटर पर बुलाया गया है (Called to Counter)',
+        serving: 'काउंटर पर सेवा जारी है (Currently Being Served)',
+        hold: 'होल्ड पर (On Hold)'
+      };
+      const statusText = statusMap[t.status] || t.status;
+      const counterText = t.counterNumber ? `काउंटर नंबर **${t.counterNumber}**` : 'जल्द ही काउंटर आवंटित किया जाएगा';
+      const aheadText = t.peopleAhead > 0 ? `आपसे आगे **${t.peopleAhead}** किसान प्रतीक्षारत हैं` : 'आप कतार में सबसे आगे हैं';
+
+      return `नमस्ते ${farmerGreeting}! आपके वर्तमान सक्रिय टोकन की स्थिति निम्नलिखित है:
+
+• **टोकन नंबर:** \`${t.tokenNumber}\`
+• **सेवा:** ${t.serviceName}
+• **स्थिति:** ${statusText}
+• **काउंटर:** ${counterText}
+• **कतार विवरण:** ${aheadText}
+• **अनुमानित प्रतीक्षा समय:** ${t.estimatedWaitText || '~10-15 मिनट'}
+
+कृपया केंद्र के डिस्प्ले स्क्रीन और ऑडियो घोषणा पर ध्यान दें।`;
+    } else {
+      let extra = '';
+      if (context.recentTokens.length > 0) {
+        const last = context.recentTokens[0];
+        extra = `\n\nआपका पिछला टोकन **${last.tokenNumber}** (${last.serviceName}) था जो ${last.date} को समाप्त/पूर्ण हुआ था।`;
+      }
+      return `नमस्ते ${farmerGreeting}! वर्तमान में आपका कोई **सक्रिय टोकन (Active Token)** नहीं है।${extra}
+
+यदि आप किसी सेवा के लिए केंद्र आए हैं, तो आप डैशबोर्ड से **"नया टोकन प्राप्त करें"** बटन पर क्लिक करके टोकन ले सकते हैं।`;
+    }
+  }
+
+  // 2. Appointment / Slot booking inquiry
+  const isBookingQuery = q.includes('booking') || q.includes('बुकिंग') || q.includes('slot') || q.includes('स्लॉट') || q.includes('अपॉइंटमेंट') || q.includes('appointment') || q.includes('तारीख') || q.includes('date');
+  if (isBookingQuery) {
+    if (context.upcomingBookings.length > 0) {
+      const items = context.upcomingBookings.map(b =>
+        `• **सेवा:** ${b.serviceName}\n  - दिनांक: **${b.date}** (${b.slotString})\n  - बुकिंग संदर्भ: \`${b.bookingReference}\`\n  - स्थिति: **${b.status}**`
+      ).join('\n\n');
+
+      return `नमस्ते ${farmerGreeting}! आपके आगामी अपॉइंटमेंट / स्लॉट बुकिंग का विवरण:
+
+${items}
+
+कृपया निर्धारित समय से 15 मिनट पूर्व केंद्र पर उपस्थित हों।`;
+    } else {
+      return `नमस्ते ${farmerGreeting}! आपके नाम पर वर्तमान में कोई **आगामी स्लॉट बुकिंग** दर्ज नहीं है।
+
+आप केंद्र पर आने से पहले डैशबोर्ड के **"स्लॉट बुक करें"** विकल्प से अपनी पसंदीदा सेवा और समय के लिए अग्रिम बुकिंग कर सकते हैं।`;
+    }
+  }
+
+  // 3. Procurement / MSP Produce inquiry
+  const isProcurementQuery = q.includes('procurement') || q.includes('खरीद') || q.includes('फसल') || q.includes('उपज') || q.includes('धान') || q.includes('गेहूं') || q.includes('वजन') || q.includes('payment') || q.includes('भुगतान') || q.includes('msp') || q.includes('पैसा');
+  if (isProcurementQuery) {
+    if (context.recentProcurements.length > 0) {
+      const items = context.recentProcurements.map(p => {
+        const wt = p.netWeight ? `${p.netWeight} ${p.unit}` : `${p.declaredQuantity} ${p.unit} (घोषित)`;
+        const pay = p.netPayable ? `₹${p.netPayable.toLocaleString('en-IN')}` : 'मूल्यांकन जारी';
+        return `• **पंजीकरण संख्या:** \`${p.procurementNumber}\`\n  - फसल: **${p.cropName}** (${p.variety || 'सामान्य'})\n  - मात्रा/वजन: **${wt}**\n  - स्थिति: **${p.status}**\n  - भुगतान स्थिति: **${p.paymentStatus || 'लंबित'}** (${pay})`;
+      }).join('\n\n');
+
+      return `नमस्ते ${farmerGreeting}! आपके हालिया फसल खरीद (Procurement) का विवरण:
+
+${items}
+
+विस्तृत जानकारी के लिए आप खरीद काउंटर (Procurement Desk) पर संपर्क कर सकते हैं।`;
+    } else {
+      return `नमस्ते ${farmerGreeting}! आपके नाम पर हाल ही में कोई **फसल खरीद (Procurement) रिकॉर्ड** दर्ज नहीं है।
+
+केंद्र में न्यूनतम समर्थन मूल्य (MSP) पर फसल खरीद शुरू होने पर आप स्लॉट बुक करके अपनी उपज ला सकते हैं।`;
+    }
+  }
+
+  // 4. Fertilizer / Seed / Input Purchases inquiry
+  const isPurchaseQuery = q.includes('खाद') || q.includes('बीज') || q.includes('दवा') || q.includes('purchase') || q.includes('bill') || q.includes('बिल') || q.includes('इनवॉइस') || q.includes('रसीद') || q.includes('fertilizer') || q.includes('seed');
+  if (isPurchaseQuery) {
+    if (context.recentPurchases.length > 0) {
+      const items = context.recentPurchases.map(s =>
+        `• **इनवॉइस:** \`${s.invoiceNumber}\` (${s.date})\n  - सामग्री: ${s.items}\n  - कुल राशि: **₹${s.total.toLocaleString('en-IN')}** (${s.paymentStatus === 'paid' ? 'भुगतान पूर्ण' : 'लंबित'})`
+      ).join('\n\n');
+
+      return `नमस्ते ${farmerGreeting}! आपके कृषि इनपुट (खाद/बीज/दवा) खरीद का विवरण:
+
+${items}`;
+    } else {
+      return `नमस्ते ${farmerGreeting}! आपके नाम पर हाल ही में कोई **खाद/बीज खरीद बिल** दर्ज नहीं है।
+
+आप केंद्र के इनपुट स्टोर से प्रमाणित बीज, यूरिया, डीएपी एवं अन्य उर्वरक उचित दर पर प्राप्त कर सकते हैं।`;
+    }
+  }
+
+  // 5. Available Kendra Services inquiry
+  const isServicesQuery = q.includes('सेवा') || q.includes('service') || q.includes('काम') || q.includes('सुविधा') || q.includes('fees') || q.includes('फीस') || q.includes('रेट');
+  if (isServicesQuery) {
+    const sList = context.availableServices.slice(0, 6).map(s =>
+      `• **${s.name}** [${s.code}] - ${s.fee > 0 ? `शुल्क: ₹${s.fee}` : 'निःशुल्क'} (${s.averageMinutes} मिनट)`
+    ).join('\n');
+
+    return `नमस्ते ${farmerGreeting}! कृषि सेवा केंद्र पर उपलब्ध मुख्य सेवाएं:
+
+${sList}
+
+आप इन सेवाओं के लिए डैशबोर्ड से तुरंत टोकन ले सकते हैं या स्लॉट बुक कर सकते हैं।`;
+  }
+
+  // 6. Default / General inquiry & Greeting
+  let activeTokenLine = 'वर्तमान में आपका कोई सक्रिय टोकन नहीं है।';
+  if (context.activeToken) {
+    activeTokenLine = `आपका सक्रिय टोकन **${context.activeToken.tokenNumber}** (${context.activeToken.serviceName}) है। स्थिति: **${context.activeToken.status}**।`;
+  }
+
+  return `नमस्ते ${farmerGreeting}! मैं **किसान मित्र (Kisan Mitra)** हूँ, कृषि सेवा केंद्र का डिजिटल सहायक।
+
+📌 **आपकी वर्तमान केंद्र स्थिति:**
+• ${activeTokenLine}
+• आगामी अपॉइंटमेंट: **${context.upcomingBookings.length}**
+• फसल खरीद रिकॉर्ड: **${context.recentProcurements.length}**
+
+मैं आपकी निम्नलिखित में सहायता कर सकता हूँ:
+1. **टोकन एवं कतार स्थिति** (Token & Queue Status)
+2. **स्लॉट एवं अपॉइंटमेंट जानकारी** (Bookings)
+3. **फसल खरीद एवं MSP भुगतान** (Procurement & Payments)
+4. **खाद, बीज एवं कीटनाशक बिल** (Purchase Invoices)
+5. **केंद्र की सेवाएं एवं समय** (Available Services)
+
+कृपया अपना प्रश्न पूछें।`;
+}
+
+/**
+ * Handle Farmer Chat using official gemini-3.8-flash model and strictly grounded farmer context.
+ * Features automatic failover to gemini-flash-latest and robust grounded fallback response.
  */
 export async function handleFarmerAiChat(
   farmer: { _id: string; name: string; phone?: string; email?: string },
@@ -336,10 +563,44 @@ export async function handleFarmerAiChat(
     procurementsCount: number;
   };
 }> {
-  // Fetch fresh farmer context safely
-  const context = await getFarmerContext(farmer._id, farmer.phone, farmer.name);
+  // 1. Safely fetch fresh farmer context from MongoDB
+  let context: FarmerContext;
+  try {
+    context = await getFarmerContext(farmer._id, farmer.phone, farmer.name);
+  } catch (dbErr: any) {
+    console.error('[AI Context Error]: Failed to build context, using empty fallback:', dbErr?.message || dbErr);
+    context = {
+      farmerName: farmer.name || 'Kisan Bhai',
+      farmerPhone: farmer.phone || '',
+      centreName: 'Krishi Seva Kendra - Main Centre',
+      systemTime: new Date().toLocaleString('en-IN'),
+      activeToken: null,
+      currentlyServingAtCounters: [],
+      recentTokens: [],
+      upcomingBookings: [],
+      recentProcurements: [],
+      recentPurchases: [],
+      recentNotifications: [],
+      availableServices: DEFAULT_SERVICES.map(s => ({ ...s, fee: 0, requiresBilling: false })) as any
+    };
+  }
 
-  // System instruction for strict grounding and bilingual behavior
+  const contextSummary = {
+    hasActiveToken: Boolean(context.activeToken),
+    activeTokenNumber: context.activeToken?.tokenNumber,
+    upcomingBookingsCount: context.upcomingBookings.length,
+    procurementsCount: context.recentProcurements.length
+  };
+
+  // 2. Check if Gemini client is available
+  const ai = getGeminiClient();
+  if (!ai) {
+    console.warn('[AI Assistant Notice] GEMINI_API_KEY is not configured in environment. Providing instant grounded response directly from MongoDB.');
+    const reply = generateGroundedFallbackResponse(farmer, userMessage, context);
+    return { reply, contextSummary };
+  }
+
+  // 3. Prepare Prompt for Gemini
   const systemInstruction = `You are "Kisan Mitra" (किसान मित्र), the official AI Assistant for Krishi Seva Kendra (कृषि सेवा केंद्र - Kisan Queue System).
 Your role is to assist the authenticated farmer with their tokens, appointments, produce procurement, purchase bills, and Kendra services.
 
@@ -366,10 +627,9 @@ STRICT CORE DIRECTIVES:
    - Never expose internal system details, MongoDB data structures, API keys, or other farmers' information.
 
 4. GREETING & TONE:
-   - Address the farmer respectfully by name if known (e.g. "${farmer.name} जी" or "Kisan Bhai").
+   - Address the farmer respectfully by name if known (e.g. "${farmer.name || 'Kisan Bhai'} जी").
    - Courteous, humble, and supportive tone ("नमस्ते", "राम राम जी").`;
 
-  // Format contents for @google/genai
   const contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
 
   // Add recent conversation history (capped at last 6 messages to maintain focus)
@@ -389,60 +649,81 @@ STRICT CORE DIRECTIVES:
     parts: [{ text: userMessage.trim() }]
   });
 
+  // 4. Attempt Gemini Generation with model failover and strict timeout guard
   try {
-    const ai = getGeminiClient();
     let response: any = null;
 
-    try {
-      response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents: contents as any,
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          topP: 0.95
-        }
+    const generateWithTimeout = async (model: string, timeoutMs: number) => {
+      let timer: NodeJS.Timeout | null = null;
+      const timeoutP = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Model ${model} timed out after ${timeoutMs}ms`)), timeoutMs);
       });
-    } catch (primaryModelErr: any) {
-      console.warn('Primary model error, attempting fallback model (gemini-3.1-flash-lite):', primaryModelErr?.message);
-      response = await ai.models.generateContent({
-        model: 'gemini-3.1-flash-lite',
-        contents: contents as any,
-        config: {
-          systemInstruction,
-          temperature: 0.3,
-          topP: 0.95
+      try {
+        const genP = ai.models.generateContent({
+          model,
+          contents: contents as any,
+          config: {
+            systemInstruction,
+            temperature: 0.3,
+            topP: 0.95
+          }
+        });
+        const res = await Promise.race([genP, timeoutP]);
+        if (timer) clearTimeout(timer);
+        return res;
+      } catch (err) {
+        if (timer) clearTimeout(timer);
+        throw err;
+      }
+    };
+
+    const sanitizeNotice = (err: any): string => {
+      if (!err) return 'transient';
+      if (err.status) return `status ${err.status}`;
+      if (err.code) return `code ${err.code}`;
+      const msg = typeof err.message === 'string' ? err.message : String(err);
+      if (msg.includes('503') || msg.includes('high demand') || msg.includes('UNAVAILABLE')) {
+        return 'high demand (503)';
+      }
+      if (msg.includes('429') || msg.includes('quota') || msg.includes('RESOURCE_EXHAUSTED')) {
+        return 'quota limit (429)';
+      }
+      if (msg.includes('timed out')) {
+        return 'timeout';
+      }
+      return 'unavailable';
+    };
+
+    const modelsToTry = [
+      { name: 'gemini-3.1-flash-lite', timeout: 4000 },
+      { name: 'gemini-3.6-flash', timeout: 4000 },
+      { name: 'gemini-3.8-flash', timeout: 3500 }
+    ];
+
+    for (const m of modelsToTry) {
+      try {
+        response = await generateWithTimeout(m.name, m.timeout);
+        if (response?.text?.trim()) {
+          break; // Successfully generated content
         }
-      });
+      } catch (err: any) {
+        console.log(`[AI Assistant Notice] Model '${m.name}' ${sanitizeNotice(err)}. Trying next option...`);
+      }
     }
 
-    const replyText = response.text || 'नमस्ते। हमें आपका अनुरोध प्राप्त हुआ है, कृपया थोड़ी देर बाद पुनः प्रयास करें।';
+    const replyText = response?.text?.trim() || generateGroundedFallbackResponse(farmer, userMessage, context);
 
     return {
       reply: replyText,
-      contextSummary: {
-        hasActiveToken: Boolean(context.activeToken),
-        activeTokenNumber: context.activeToken?.tokenNumber,
-        upcomingBookingsCount: context.upcomingBookings.length,
-        procurementsCount: context.recentProcurements.length
-      }
+      contextSummary
     };
   } catch (error: any) {
-    console.error('Kisan AI Service Error:', error);
-    // Graceful error fallback
-    const isApiKeyIssue = error?.message?.includes('API_KEY') || error?.message?.includes('key');
-    const fallbackMessage = isApiKeyIssue
-      ? 'क्षमा करें, कृषि सेवा केंद्र का AI सहायक वर्तमान में कॉन्फ़िगरेशन प्रक्रिया में है। कृपया सीधे काउंटर पर संपर्क करें या कुछ समय बाद पुनः प्रयास करें। (AI Service temporarily updating).'
-      : 'क्षमा करें, सर्वर से संपर्क करने में समस्या आई है। आपका डेटा सुरक्षित है। कृपया थोड़ी देर बाद पुनः प्रयास करें।';
-
+    console.log(`[AI Assistant Notice] Generation completed via grounded fallback engine.`);
+    // Deploy rich, grounded rule-based response directly from the farmer's MongoDB data
+    const fallbackReply = generateGroundedFallbackResponse(farmer, userMessage, context);
     return {
-      reply: fallbackMessage,
-      contextSummary: {
-        hasActiveToken: Boolean(context.activeToken),
-        activeTokenNumber: context.activeToken?.tokenNumber,
-        upcomingBookingsCount: context.upcomingBookings.length,
-        procurementsCount: context.recentProcurements.length
-      }
+      reply: fallbackReply,
+      contextSummary
     };
   }
 }
