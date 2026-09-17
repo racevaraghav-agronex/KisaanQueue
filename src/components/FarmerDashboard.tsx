@@ -488,11 +488,12 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
         </button>
       </div>
 
+      <div key={activeMainTab} className="page-transition">
       {activeMainTab === 'queue' && (
         <div className="space-y-6">
           {/* 2. UPCOMING APPOINTMENT BANNER (IF FARMER HAS A BOOKING) */}
       {nextAppointment && (
-        <div className="bg-gradient-to-r from-emerald-900 to-emerald-800 text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
+        <div className="bg-gradient-to-r from-emerald-900 to-emerald-800 text-white rounded-2xl p-5 sm:p-6 shadow-md space-y-4 card-animate">
           <div className="flex items-center justify-between border-b border-emerald-700/60 pb-3">
             <div className="flex items-center space-x-2">
               <CalendarCheck className="w-4 h-4 text-emerald-300" />
@@ -583,11 +584,11 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
 
       {/* 3. ACTIVE QUEUE TOKEN SECTION */}
       {activeToken ? (
-        <div className={`rounded-2xl border p-6 sm:p-7 shadow-md space-y-5 transition-all ${
+        <div className={`rounded-2xl border p-6 sm:p-7 shadow-md space-y-5 transition-all card-animate ${
           activeToken.status === 'serving'
-            ? 'bg-gradient-to-br from-emerald-50/90 via-white to-emerald-50/50 border-emerald-400 ring-2 ring-emerald-500/20'
+            ? 'bg-gradient-to-br from-emerald-50/90 via-white to-emerald-50/50 border-emerald-400 ring-2 ring-emerald-500/20 turn-serving-glow'
             : (activeToken.isTurnNear || (activeToken.peopleAhead !== undefined && activeToken.peopleAhead <= 2))
-              ? 'bg-amber-50/40 border-amber-300 ring-2 ring-amber-400/20'
+              ? 'bg-amber-50/40 border-amber-300 ring-2 ring-amber-400/20 turn-near-glow'
               : 'bg-white border-slate-200'
         }`}>
           {/* Header Row */}
@@ -595,9 +596,9 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
             <div className="flex items-center space-x-2">
               <span className={`w-2.5 h-2.5 rounded-full ${
                 activeToken.status === 'serving' 
-                  ? 'bg-emerald-500 animate-ping' 
+                  ? 'bg-emerald-500 beacon-subtle' 
                   : (activeToken.isTurnNear || (activeToken.peopleAhead !== undefined && activeToken.peopleAhead <= 2))
-                    ? 'bg-amber-500 animate-pulse'
+                    ? 'bg-amber-500 beacon-subtle'
                     : 'bg-slate-400'
               }`} />
               <span className="text-xs font-bold text-slate-700 uppercase tracking-wider font-heading">
@@ -608,7 +609,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
             <div className="flex items-center space-x-2">
               <span className={`text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider ${
                 activeToken.status === 'serving'
-                  ? 'bg-emerald-600 text-white shadow-xs animate-pulse'
+                  ? 'bg-emerald-600 text-white shadow-xs pill-serving-glow'
                   : (activeToken.isTurnNear || (activeToken.peopleAhead !== undefined && activeToken.peopleAhead <= 2))
                     ? 'bg-amber-500 text-white shadow-xs'
                     : 'bg-slate-100 text-slate-700 border border-slate-300'
@@ -624,7 +625,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
 
           {/* TURN IS NEAR / TURN ARRIVED BANNER */}
           {activeToken.status === 'serving' ? (
-            <div className="bg-emerald-600 text-white p-4 rounded-xl shadow-xs text-xs space-y-1 border border-emerald-500 animate-in fade-in">
+            <div className="bg-emerald-600 text-white p-4 rounded-xl shadow-xs text-xs space-y-1 border border-emerald-500">
               <div className="font-black text-sm uppercase tracking-wider flex items-center space-x-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />
                 <span>🟢 YOUR TURN HAS ARRIVED</span>
@@ -634,7 +635,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
               </p>
             </div>
           ) : (activeToken.isTurnNear || (activeToken.peopleAhead !== undefined && activeToken.peopleAhead <= 2)) ? (
-            <div className="bg-amber-50 border border-amber-300 text-amber-950 p-3.5 rounded-xl text-xs space-y-1 animate-in fade-in">
+            <div className="bg-amber-50 border border-amber-300 text-amber-950 p-3.5 rounded-xl text-xs space-y-1 turn-near-glow">
               <div className="font-bold uppercase tracking-wide flex items-center space-x-1.5 text-amber-800">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>🟢 YOUR TURN IS NEAR</span>
@@ -655,7 +656,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
           {/* Main Token Display & QR Code Block */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
             <div className="sm:col-span-8 space-y-2">
-              <div className="text-4xl sm:text-6xl font-black text-slate-950 font-mono tracking-tight font-heading">
+              <div key={activeToken.tokenNumber} className="text-4xl sm:text-6xl font-black text-slate-950 font-mono tracking-tight font-heading token-change-animate">
                 {activeToken.tokenNumber}
               </div>
               <div className="text-base sm:text-lg font-bold text-emerald-800">
@@ -813,7 +814,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
         </div>
       ) : (
         /* SIMPLE EMPTY STATE AS MANDATED */
-        <div className="bg-white rounded-xl border border-slate-300 p-6 shadow-xs text-left">
+        <div className="bg-white rounded-xl border border-slate-300 p-6 shadow-xs text-left card-animate">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
             ACTIVE QUEUE TOKEN
           </div>
@@ -869,6 +870,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
                   disabled={actionLoading}
                   className="px-4 py-2 bg-emerald-800 hover:bg-emerald-900 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 cursor-pointer"
                 >
+                  {actionLoading && <span className="spinner-subtle mr-1.5" />}
                   <span>{actionLoading ? 'Generating token...' : 'Generate Token'}</span>
                 </button>
                 <button
@@ -885,7 +887,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
       )}
 
       {/* 4. MY APPOINTMENTS / SLOT BOOKINGS SECTION */}
-      <div className="bg-white rounded-xl border border-slate-300 p-5 shadow-xs space-y-4">
+      <div className="bg-white rounded-xl border border-slate-300 p-5 shadow-xs space-y-4 card-animate">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-100 pb-3 gap-2">
           <div className="flex items-center space-x-2">
             <CalendarDays className="w-4 h-4 text-emerald-800" />
@@ -1190,6 +1192,7 @@ export const FarmerDashboard: React.FC<FarmerDashboardProps> = ({ services, pres
   {activeMainTab === 'assistant' && (
     <FarmerChat onNavigateToTab={(tab) => setActiveMainTab(tab)} />
   )}
+  </div>
 
       {/* Book Service Slot Modal */}
       {showSlotBookingModal && (

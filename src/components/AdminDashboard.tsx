@@ -224,7 +224,7 @@ export const AdminDashboard: React.FC = () => {
       </div>
 
       {/* Tab Contents */}
-      <div>
+      <div key={activeTab} className="page-transition">
         {activeTab === 'dashboard' && (
           <div className="space-y-6">
             {statsError && !stats && (
@@ -257,7 +257,7 @@ export const AdminDashboard: React.FC = () => {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div 
                 onClick={() => setActiveTab('queue')}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group"
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group card-hover-subtle"
               >
                 <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                   <span>Waiting Tokens</span>
@@ -273,7 +273,7 @@ export const AdminDashboard: React.FC = () => {
 
               <div 
                 onClick={() => setActiveTab('sales')}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group"
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group card-hover-subtle"
               >
                 <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                   <span>Today's Sales</span>
@@ -289,7 +289,7 @@ export const AdminDashboard: React.FC = () => {
 
               <div 
                 onClick={() => setActiveTab('farmers')}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group"
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group card-hover-subtle"
               >
                 <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                   <span>Registered Farmers</span>
@@ -305,7 +305,7 @@ export const AdminDashboard: React.FC = () => {
 
               <div 
                 onClick={() => setActiveTab('inventory')}
-                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group"
+                className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs hover:border-emerald-400 transition-all cursor-pointer group card-hover-subtle"
               >
                 <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                   <span>Low Stock Warnings</span>

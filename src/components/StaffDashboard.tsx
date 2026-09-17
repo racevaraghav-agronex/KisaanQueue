@@ -905,7 +905,7 @@ export const StaffDashboard: React.FC = () => {
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 beacon-subtle" />
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 font-mono">
                 {t('staff.deskTitle', 'STAFF COUNTER DESK • LIVE')}
               </span>
@@ -1173,6 +1173,8 @@ export const StaffDashboard: React.FC = () => {
         </div>
       )}
 
+      {/* Dynamic Tab Body with Page Transition */}
+      <div key={activeTab} className="page-transition">
       {/* ================= TAB 1: OPERATIONAL QUEUE DESK ================= */}
       {activeTab === 'queue' && (
         <div className="space-y-5">
@@ -2101,13 +2103,14 @@ export const StaffDashboard: React.FC = () => {
           onNotification={(n) => setNotification({ type: n.type, text: n.text })}
         />
       )}
+      </div>
 
       {/* ================= MODALS ================= */}
 
       {/* 1. Skip Token Modal */}
       {showSkipModal && currentServingToken && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-sm w-full space-y-3 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs modal-backdrop-animate">
+          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-sm w-full space-y-3 shadow-xl modal-content-animate">
             <h3 className="text-sm font-bold text-slate-900">
               Skip Token {currentServingToken.tokenNumber}
             </h3>
@@ -2223,8 +2226,8 @@ export const StaffDashboard: React.FC = () => {
 
       {/* 8. Hold Token Modal */}
       {showHoldModal && currentServingToken && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-md w-full space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs modal-backdrop-animate">
+          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-md w-full space-y-4 shadow-xl modal-content-animate">
             <div className="flex items-center space-x-2 text-amber-900">
               <Pause className="w-5 h-5 text-amber-600" />
               <h3 className="text-sm font-bold">
@@ -2289,8 +2292,8 @@ export const StaffDashboard: React.FC = () => {
 
       {/* 9. Complete Service Modal */}
       {showCompleteModal && currentServingToken && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-md w-full space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs modal-backdrop-animate">
+          <div className="bg-white rounded-xl border border-slate-300 p-5 max-w-md w-full space-y-4 shadow-xl modal-content-animate">
             <div className="flex items-center space-x-2 text-emerald-900">
               <CheckCircle2 className="w-5 h-5 text-emerald-600" />
               <h3 className="text-sm font-bold">
@@ -2333,8 +2336,8 @@ export const StaffDashboard: React.FC = () => {
 
       {/* 9b. Billing Required Alert Modal */}
       {showBillingRequiredModal && currentServingToken && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xl border border-amber-300 p-5 max-w-md w-full space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs modal-backdrop-animate">
+          <div className="bg-white rounded-xl border border-amber-300 p-5 max-w-md w-full space-y-4 shadow-xl modal-content-animate">
             <div className="flex items-center space-x-2 text-amber-900">
               <AlertCircle className="w-5 h-5 text-amber-600" />
               <h3 className="text-sm font-bold">
@@ -2379,8 +2382,8 @@ export const StaffDashboard: React.FC = () => {
 
       {/* 10. Farmer Booking & Slot Details Modal */}
       {selectedSearchToken && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-slate-300 p-6 max-w-lg w-full space-y-4 shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs modal-backdrop-animate">
+          <div className="bg-white rounded-2xl border border-slate-300 p-6 max-w-lg w-full space-y-4 shadow-2xl modal-content-animate">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 font-mono">

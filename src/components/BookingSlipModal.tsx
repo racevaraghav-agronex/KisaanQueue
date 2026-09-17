@@ -31,8 +31,8 @@ export const BookingSlipModal: React.FC<BookingSlipModalProps> = ({ booking, onC
   })();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs modal-backdrop-animate">
+      <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] modal-content-animate">
         {/* Modal Header */}
         <div className="bg-emerald-800 text-white px-5 py-3.5 flex items-center justify-between">
           <div className="flex items-center space-x-2">

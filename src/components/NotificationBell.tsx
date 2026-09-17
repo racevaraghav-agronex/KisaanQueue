@@ -43,7 +43,7 @@ function formatRelativeTime(dateString: string): string {
 function getNotificationIcon(type: NotificationType) {
   switch (type) {
     case 'TOKEN_CALLED':
-      return <div className="p-2 bg-emerald-100 text-emerald-700 rounded-lg"><Bell className="w-4 h-4 animate-bounce" /></div>;
+      return <div className="p-2 bg-emerald-100 text-emerald-700 rounded-lg"><Bell className="w-4 h-4" /></div>;
     case 'TOKEN_APPROACHING':
       return <div className="p-2 bg-amber-100 text-amber-700 rounded-lg"><Ticket className="w-4 h-4" /></div>;
     case 'TOKEN_BOOKED':
@@ -69,8 +69,20 @@ export const NotificationBell: React.FC = () => {
   const { notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification, fetchNotifications } = useNotifications();
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  const [isNewNotif, setIsNewNotif] = useState<boolean>(false);
+  const prevCountRef = useRef<number>(unreadCount);
   const panelRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // Trigger subtle bell ring & badge pop when new notification arrives
+  useEffect(() => {
+    if (unreadCount > prevCountRef.current) {
+      setIsNewNotif(true);
+      const timer = setTimeout(() => setIsNewNotif(false), 850);
+      return () => clearTimeout(timer);
+    }
+    prevCountRef.current = unreadCount;
+  }, [unreadCount]);
 
   // Close dropdown on outside click or ESC key
   useEffect(() => {
@@ -120,9 +132,9 @@ export const NotificationBell: React.FC = () => {
         aria-label="View notifications"
         aria-expanded={isOpen}
       >
-        <Bell className="w-5 h-5" />
+        <Bell className={`w-5 h-5 ${isNewNotif ? 'bell-ring-active' : ''}`} />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[11px] font-bold text-white bg-rose-600 rounded-full ring-2 ring-emerald-800 animate-pulse">
+          <span className={`absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[11px] font-bold text-white bg-rose-600 rounded-full ring-2 ring-emerald-800 ${isNewNotif ? 'badge-pop' : ''}`}>
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -133,7 +145,7 @@ export const NotificationBell: React.FC = () => {
         <div
           id="notification-dropdown-panel"
           ref={panelRef}
-          className="absolute right-0 mt-2 w-80 sm:w-96 max-h-[550px] bg-white rounded-xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150"
+          className="absolute right-0 mt-2 w-80 sm:w-96 max-h-[550px] bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 flex flex-col overflow-hidden modal-content-animate"
         >
           {/* Panel Header */}
           <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">

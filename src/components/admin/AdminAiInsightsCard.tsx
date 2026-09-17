@@ -187,6 +187,8 @@ export const AdminAiInsightsCard: React.FC<AdminAiInsightsCardProps> = ({
         </button>
       </div>
 
+      {/* Dynamic Sub-tab Body with Page Transition */}
+      <div key={subTab} className="page-transition">
       {/* VIEW 1: Overview & Crowd (Batch 8A + Quick Jump Links) */}
       {subTab === 'overview' && (
         <div className="bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900 text-white rounded-3xl p-6 shadow-md border border-emerald-800/40">
@@ -220,7 +222,7 @@ export const AdminAiInsightsCard: React.FC<AdminAiInsightsCardProps> = ({
                 disabled={refreshing}
                 className="px-3 py-1.5 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xs font-semibold text-emerald-100 border border-white/10 flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
               >
-                <RotateCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <RotateCw className={`w-3.5 h-3.5 ${refreshing ? 'spinner-subtle' : ''}`} />
                 <span>{refreshing ? 'Analyzing...' : 'Refresh AI'}</span>
               </button>
             </div>
@@ -494,6 +496,7 @@ export const AdminAiInsightsCard: React.FC<AdminAiInsightsCardProps> = ({
           onNotification={onNotification}
         />
       )}
+      </div>
     </div>
   );
 };

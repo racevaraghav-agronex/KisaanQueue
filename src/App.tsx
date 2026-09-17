@@ -204,39 +204,41 @@ function MainApp() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8">
-        {!user ? (
-          /* Professional Government Landing Page for Public Visitors */
-          <LandingPage
-            services={services}
-            waitingCount={waitingCount}
-            servingCount={servingCount}
-            estimatedWaitMinutes={estimatedWaitMinutes}
-            onOpenAuth={(mode, serviceId) => handleOpenAuth(mode, 'farmer', serviceId)}
-            onOpenLiveBoard={handleSwitchToLiveBoard}
-          />
-        ) : (
-          /* Role-Based Dashboard for Authenticated Users */
-          <div>
-            {user.role === 'farmer' && (
-              <ErrorBoundary componentName="Farmer Dashboard">
-                <FarmerDashboard 
-                  services={services} 
-                  preselectedServiceId={preselectedServiceId} 
-                />
-              </ErrorBoundary>
-            )}
-            {user.role === 'staff' && (
-              <ErrorBoundary componentName="Staff Counter Console">
-                <StaffDashboard />
-              </ErrorBoundary>
-            )}
-            {user.role === 'admin' && (
-              <ErrorBoundary componentName="Admin Management Console">
-                <AdminDashboard />
-              </ErrorBoundary>
-            )}
-          </div>
-        )}
+        <div key={user ? user.role : 'landing'} className="page-transition">
+          {!user ? (
+            /* Professional Government Landing Page for Public Visitors */
+            <LandingPage
+              services={services}
+              waitingCount={waitingCount}
+              servingCount={servingCount}
+              estimatedWaitMinutes={estimatedWaitMinutes}
+              onOpenAuth={(mode, serviceId) => handleOpenAuth(mode, 'farmer', serviceId)}
+              onOpenLiveBoard={handleSwitchToLiveBoard}
+            />
+          ) : (
+            /* Role-Based Dashboard for Authenticated Users */
+            <div>
+              {user.role === 'farmer' && (
+                <ErrorBoundary componentName="Farmer Dashboard">
+                  <FarmerDashboard 
+                    services={services} 
+                    preselectedServiceId={preselectedServiceId} 
+                  />
+                </ErrorBoundary>
+              )}
+              {user.role === 'staff' && (
+                <ErrorBoundary componentName="Staff Counter Console">
+                  <StaffDashboard />
+                </ErrorBoundary>
+              )}
+              {user.role === 'admin' && (
+                <ErrorBoundary componentName="Admin Management Console">
+                  <AdminDashboard />
+                </ErrorBoundary>
+              )}
+            </div>
+          )}
+        </div>
       </main>
 
       {/* Auth Modal Overlay when user requests Sign In or Farmer Registration */}

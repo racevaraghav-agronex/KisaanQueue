@@ -51,8 +51,8 @@ export const SaleReceiptModal: React.FC<SaleReceiptModalProps> = ({ sale, onClos
   const isPayLater = sale.paymentStatus === 'pending';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-hidden relative my-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-xs overflow-y-auto modal-backdrop-animate">
+      <div className="bg-white rounded-3xl border border-slate-200 max-w-lg w-full shadow-2xl overflow-hidden relative my-6 modal-content-animate">
         
         {/* Modal Action Bar (Hidden in Print) */}
         <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 text-white px-5 py-3.5 border-b border-slate-800 flex items-center justify-between print:hidden">

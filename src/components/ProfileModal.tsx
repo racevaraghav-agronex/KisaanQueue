@@ -43,8 +43,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm modal-backdrop-animate">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden relative modal-content-animate">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer border border-white/20 z-10"
@@ -141,7 +141,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ onClose }) => {
               disabled={saving}
               className="flex-1 py-3 bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-700 hover:to-emerald-900 disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-emerald-800/20 flex items-center justify-center space-x-2 cursor-pointer"
             >
-              <Save className="w-4 h-4" />
+              {saving ? (
+                <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
               <span>{saving ? 'Updating...' : 'Save Profile Changes'}</span>
             </button>
             <button

@@ -33,8 +33,8 @@ export const TokenReceiptModal: React.FC<TokenReceiptModalProps> = ({ token, onC
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl border border-slate-200 w-full max-w-sm overflow-hidden shadow-2xl relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm modal-backdrop-animate">
+      <div className="bg-white rounded-3xl border border-slate-200 w-full max-w-sm overflow-hidden shadow-2xl relative modal-content-animate">
         {/* Top Action Bar (Hidden when printing) */}
         <div className="bg-gradient-to-r from-slate-900 to-slate-950 text-white px-5 py-3 border-b border-slate-800 flex items-center justify-between print:hidden">
           <div className="flex items-center space-x-2">

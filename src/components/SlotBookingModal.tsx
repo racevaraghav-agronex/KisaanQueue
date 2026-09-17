@@ -176,8 +176,8 @@ export const SlotBookingModal: React.FC<SlotBookingModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs modal-backdrop-animate">
+      <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94vh] modal-content-animate">
         
         {/* MODAL HEADER */}
         <div className="bg-emerald-800 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
@@ -562,8 +562,11 @@ export const SlotBookingModal: React.FC<SlotBookingModalProps> = ({
                 disabled={submitting || !selectedSlot}
                 className="px-6 py-2.5 bg-emerald-800 hover:bg-emerald-900 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center space-x-2 transition-all shadow-xs cursor-pointer"
               >
+                {submitting && (
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+                )}
                 <span>{submitting ? 'Confirming Slot...' : 'Confirm Slot Booking'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                {!submitting && <ArrowRight className="w-3.5 h-3.5" />}
               </button>
             </div>
           </form>

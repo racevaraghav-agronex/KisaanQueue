@@ -10,15 +10,283 @@ h1, h2, h3, .font-heading {
   font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-@keyframes pulseGlow {
+/* ==========================================================================
+   LIGHT, PROFESSIONAL ANIMATION LAYER (KISAN QUEUE)
+   Hardware-accelerated (opacity & transform), accessible, and subtle
+   ========================================================================== */
+
+/* 1. Page & Tab Transitions */
+@keyframes pageTransitionIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.page-transition {
+  animation: pageTransitionIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: opacity, transform;
+}
+
+/* 2. Cards: Subtle entry & hover elevation */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card-animate {
+  animation: cardEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card-hover-subtle,
+.card-clickable {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+}
+
+.card-hover-subtle:hover,
+.card-clickable:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px -3px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+}
+
+.card-clickable:active {
+  transform: translateY(0) scale(0.995);
+}
+
+/* 3. Buttons: Gentle hover/press feedback */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.98);
+}
+
+@keyframes spinnerRotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner-subtle {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spinnerRotate 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+/* 4. Queue / Token Transitions & Highlights */
+@keyframes tokenChangePulse {
+  0% {
+    opacity: 0.45;
+    transform: translateY(3px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.token-change-animate {
+  animation: tokenChangePulse 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes subtleBeacon {
   0%, 100% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4);
+    transform: scale(1);
+    opacity: 1;
   }
   50% {
-    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0);
+    transform: scale(1.18);
+    opacity: 0.75;
+  }
+}
+
+.beacon-subtle {
+  animation: subtleBeacon 2.5s ease-in-out infinite;
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0);
   }
 }
 
 .pulse-glow {
-  animation: pulseGlow 2.5s infinite;
+  animation: pulseGlow 2.8s infinite ease-in-out;
 }
+
+@keyframes turnNearCard {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.2);
+    border-color: rgba(245, 158, 11, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.08);
+    border-color: rgba(245, 158, 11, 0.65);
+  }
+}
+
+.turn-near-glow {
+  animation: turnNearCard 3s ease-in-out infinite;
+}
+
+@keyframes turnServingPill {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(16, 185, 129, 0);
+  }
+}
+
+.pill-serving-glow {
+  animation: turnServingPill 2.5s ease-in-out infinite;
+}
+
+/* 5. Notifications: Subtle bell ring & badge pop */
+@keyframes bellRing {
+  0% { transform: rotate(0); }
+  15% { transform: rotate(9deg); }
+  30% { transform: rotate(-7deg); }
+  45% { transform: rotate(5deg); }
+  60% { transform: rotate(-3deg); }
+  75% { transform: rotate(1deg); }
+  100% { transform: rotate(0); }
+}
+
+.bell-ring-active {
+  animation: bellRing 0.75s ease-in-out;
+  transform-origin: top center;
+}
+
+@keyframes countBadgePop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.badge-pop {
+  animation: countBadgePop 0.28s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+/* 6. Modals: Smooth short fade + scale-in */
+@keyframes modalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalContentIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-backdrop-animate {
+  animation: modalBackdropIn 0.18s ease-out forwards;
+}
+
+.modal-content-animate {
+  animation: modalContentIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Tailwind 3 compatibility fallback for animate-in */
+.animate-in {
+  animation-duration: 0.2s;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+.fade-in {
+  animation-name: modalBackdropIn;
+}
+
+.zoom-in-95 {
+  animation-name: modalContentIn;
+}
+
+/* 7. AI Sections: Subtle non-flashy loading indicators */
+@keyframes aiPulseDot {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ai-dot-1 {
+  animation: aiPulseDot 1.2s ease-in-out infinite;
+}
+
+.ai-dot-2 {
+  animation: aiPulseDot 1.2s ease-in-out infinite 0.2s;
+}
+
+.ai-dot-3 {
+  animation: aiPulseDot 1.2s ease-in-out infinite 0.4s;
+}
+
+@keyframes subtleShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ai-loading-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(16, 185, 129, 0.04) 25%,
+    rgba(16, 185, 129, 0.12) 50%,
+    rgba(16, 185, 129, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: subtleShimmer 2.2s infinite linear;
+}
+
+/* 8. Accessibility: Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

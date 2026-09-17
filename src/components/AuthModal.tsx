@@ -195,7 +195,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const formContent = (
-    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full max-w-md overflow-hidden relative transition-all animate-in fade-in zoom-in-95 duration-200">
+    <div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full max-w-md overflow-hidden relative transition-all modal-content-animate">
       {/* Top Header with subtle gradient */}
       <div className="bg-gradient-to-r from-slate-950 via-emerald-950 to-slate-900 text-white p-5 sm:p-6 relative border-b border-emerald-800/40">
         <div className="flex items-center justify-between">
@@ -424,7 +424,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-3 bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-700 hover:to-emerald-900 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-emerald-800/20 flex items-center justify-center space-x-2"
             >
               {submitting ? (
-                <span>Signing In...</span>
+                <span className="flex items-center space-x-2">
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+                  <span>Signing In...</span>
+                </span>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
@@ -552,7 +555,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-3 bg-gradient-to-r from-emerald-600 to-emerald-800 hover:from-emerald-700 hover:to-emerald-900 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-emerald-800/20 flex items-center justify-center space-x-2 mt-2"
             >
               {submitting ? (
-                <span>Registering...</span>
+                <span className="flex items-center space-x-2">
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+                  <span>Registering...</span>
+                </span>
               ) : (
                 <>
                   <UserPlus className="w-4 h-4" />
@@ -655,7 +661,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-3 bg-gradient-to-r from-sky-700 to-sky-900 hover:from-sky-800 hover:to-slate-900 text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-sky-800/20 flex items-center justify-center space-x-2"
             >
               {submitting ? (
-                <span>Authenticating Counter...</span>
+                <span className="flex items-center space-x-2">
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+                  <span>Authenticating Counter...</span>
+                </span>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />
@@ -743,7 +752,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               className="w-full py-3 bg-gradient-to-r from-slate-900 to-slate-950 hover:bg-black text-white font-bold text-xs rounded-xl transition-all cursor-pointer shadow-md shadow-slate-900/30 flex items-center justify-center space-x-2"
             >
               {submitting ? (
-                <span>Verifying Authority...</span>
+                <span className="flex items-center space-x-2">
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full spinner-subtle shrink-0" />
+                  <span>Verifying Authority...</span>
+                </span>
               ) : (
                 <>
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -759,7 +771,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (isModalOverlay) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm modal-backdrop-animate">
         {formContent}
       </div>
     );

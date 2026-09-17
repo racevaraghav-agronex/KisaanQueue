@@ -266,7 +266,7 @@ export const FarmerChat: React.FC<FarmerChatProps> = ({ onNavigateToTab }) => {
             <div className="w-10 h-10 rounded-xl bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-emerald-200 shadow-inner">
               <Bot className="w-6 h-6 text-emerald-300" />
             </div>
-            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-emerald-800 rounded-full animate-pulse" />
+            <span className="absolute -top-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-emerald-800 rounded-full beacon-subtle" />
           </div>
           <div>
             <div className="flex items-center space-x-2">
@@ -416,13 +416,13 @@ export const FarmerChat: React.FC<FarmerChatProps> = ({ onNavigateToTab }) => {
             </div>
             <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 shadow-sm">
               <div className="flex items-center space-x-2 text-xs font-medium text-emerald-800">
-                <Sparkles className="w-4 h-4 text-emerald-600 animate-spin" />
+                <Sparkles className="w-4 h-4 text-emerald-600" />
                 <span>किसान मित्र रिकॉर्ड्स देख रहे हैं... (Processing with Gemini 3.6 Flash)</span>
               </div>
               <div className="flex space-x-1.5 mt-2 ml-1">
-                <div className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce" style={{ animationDelay: '0ms' }} />
-                <div className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce" style={{ animationDelay: '150ms' }} />
-                <div className="w-2 h-2 rounded-full bg-emerald-600 animate-bounce" style={{ animationDelay: '300ms' }} />
+                <div className="w-2 h-2 rounded-full bg-emerald-600 ai-dot-1" />
+                <div className="w-2 h-2 rounded-full bg-emerald-600 ai-dot-2" />
+                <div className="w-2 h-2 rounded-full bg-emerald-600 ai-dot-3" />
               </div>
             </div>
           </div>

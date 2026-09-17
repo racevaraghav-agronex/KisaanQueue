@@ -117,106 +117,142 @@ export function sanitizeMongoUri(rawUri: string): string {
   return uri;
 }
 
+let cachedDbPromise: Promise<void> | null = null;
+let hasSeeded = false;
+
 /**
- * Connect to MongoDB before server starts.
+ * Connect to MongoDB before server starts or on first serverless invocation.
+ * Caches connection promise to prevent duplicate connections across serverless requests.
  * If MONGODB_URI is not provided or unreachable, seamlessly falls back
  * to the resilient in-memory database store so the application operates uninterrupted.
  */
 export async function connectToDatabase(): Promise<void> {
-  mongoose.set('bufferCommands', false);
-
-  const rawMongoUri = process.env.MONGODB_URI;
-
-  if (!rawMongoUri || rawMongoUri.trim().length === 0) {
-    console.log('ℹ️ [Database] MONGODB_URI not configured. Operating in resilient In-Memory mode.');
-    setDbStatus({
-      connected: true,
-      type: 'in-memory',
-      uriConfigured: false,
-      message: 'Running in In-Memory mode with seeded Krishi Kendra services & admin. Configure MONGODB_URI to persist to MongoDB.'
-    });
-    await seedMongoDatabase();
+  // 1. If Mongoose is already connected (readyState 1), reuse connection immediately
+  if (mongoose.connection.readyState === 1) {
+    if (!dbStatus.connected) {
+      setDbStatus({
+        connected: true,
+        type: 'mongodb',
+        uriConfigured: true,
+        message: 'Connected to MongoDB successfully.'
+      });
+    }
     return;
   }
 
-  const mongoUri = sanitizeMongoUri(rawMongoUri);
-  if (mongoUri !== rawMongoUri) {
-    console.log('🔧 [MongoDB] Sanitized malformed MONGODB_URI.');
-    process.env.MONGODB_URI = mongoUri;
+  // 2. If a connection is already in progress, await the cached promise
+  if (cachedDbPromise) {
+    return cachedDbPromise;
   }
 
-  setDbStatus({ uriConfigured: true });
+  cachedDbPromise = (async () => {
+    mongoose.set('bufferCommands', false);
 
-  try {
-    const maskedUri = maskMongoUri(mongoUri);
-    console.log(`[MongoDB] Connecting to MongoDB: ${maskedUri}`);
+    const rawMongoUri = process.env.MONGODB_URI;
 
-    await mongoose.connect(mongoUri, {
-      serverSelectionTimeoutMS: 4000,
-      connectTimeoutMS: 4000,
-      socketTimeoutMS: 8000
-    });
-
-    setDbStatus({
-      connected: true,
-      type: 'mongodb',
-      uriConfigured: true,
-      message: 'Connected to MongoDB successfully.',
-      error: undefined,
-      atlasNotice: undefined
-    });
-
-    console.log('✅ [MongoDB] Connected to MongoDB via Mongoose successfully.');
-
-    // Seed required default accounts and default services if not already present
-    await seedMongoDatabase();
-  } catch (err: any) {
-    const isAuthError =
-      err.message?.includes('bad auth') ||
-      err.message?.includes('authentication failed') ||
-      err.message?.includes('Authentication failed');
-
-    const isAtlasWhitelist =
-      !isAuthError &&
-      (err.message?.includes('whitelist') ||
-        err.message?.includes('Atlas cluster') ||
-        err.message?.includes('ETIMEDOUT') ||
-        err.message?.includes('serverSelectionTimeoutMS') ||
-        err.message?.includes('alert internal error') ||
-        err.message?.includes('alert number 80'));
-
-    let atlasNotice: string | undefined;
-    let failureMessage = 'MongoDB connection failed';
-
-    if (isAuthError) {
-      failureMessage = 'MongoDB authentication failed: Incorrect database username or password';
-      atlasNotice = 'Check MongoDB Atlas -> Database Access -> Database Users. Ensure the user exists and the password matches MONGODB_URI.';
-    } else if (isAtlasWhitelist) {
-      failureMessage = 'MongoDB connection failed: pending Atlas IP whitelist';
-      atlasNotice = 'MongoDB Atlas Network Access: Whitelist IP 0.0.0.0/0 in MongoDB Atlas Security Settings to allow Cloud Run container access.';
+    if (!rawMongoUri || rawMongoUri.trim().length === 0) {
+      console.log('ℹ️ [Database] MONGODB_URI not configured. Operating in resilient In-Memory mode.');
+      setDbStatus({
+        connected: true,
+        type: 'in-memory',
+        uriConfigured: false,
+        message: 'Running in In-Memory mode with seeded Krishi Kendra services & admin. Configure MONGODB_URI to persist to MongoDB.'
+      });
+      if (!hasSeeded) {
+        hasSeeded = true;
+        await seedMongoDatabase();
+      }
+      return;
     }
 
-    console.log('================================================================');
-    console.log('[MongoDB Connection Notice]');
-    console.log(err.message);
-    if (atlasNotice) {
-      console.log(`👉 ${atlasNotice}`);
+    const mongoUri = sanitizeMongoUri(rawMongoUri);
+    if (mongoUri !== rawMongoUri) {
+      console.log('🔧 [MongoDB] Sanitized malformed MONGODB_URI.');
+      process.env.MONGODB_URI = mongoUri;
     }
-    console.log('Falling back to In-Memory store for uninterrupted operation.');
-    console.log('================================================================');
 
-    setDbStatus({
-      connected: true,
-      type: 'in-memory',
-      uriConfigured: true,
-      message: `${failureMessage} — running in In-Memory fallback mode.`,
-      error: err.message,
-      atlasNotice
-    });
+    setDbStatus({ uriConfigured: true });
 
-    await seedMongoDatabase();
-    scheduleReconnect();
-  }
+    try {
+      const maskedUri = maskMongoUri(mongoUri);
+      console.log(`[MongoDB] Connecting to MongoDB: ${maskedUri}`);
+
+      await mongoose.connect(mongoUri, {
+        serverSelectionTimeoutMS: 5000,
+        connectTimeoutMS: 5000,
+        socketTimeoutMS: 10000
+      });
+
+      setDbStatus({
+        connected: true,
+        type: 'mongodb',
+        uriConfigured: true,
+        message: 'Connected to MongoDB successfully.',
+        error: undefined,
+        atlasNotice: undefined
+      });
+
+      console.log('✅ [MongoDB] Connected to MongoDB via Mongoose successfully.');
+
+      // Seed required default accounts and default services if not already present
+      if (!hasSeeded) {
+        hasSeeded = true;
+        await seedMongoDatabase();
+      }
+    } catch (err: any) {
+      cachedDbPromise = null;
+      const isAuthError =
+        err.message?.includes('bad auth') ||
+        err.message?.includes('authentication failed') ||
+        err.message?.includes('Authentication failed');
+
+      const isAtlasWhitelist =
+        !isAuthError &&
+        (err.message?.includes('whitelist') ||
+          err.message?.includes('Atlas cluster') ||
+          err.message?.includes('ETIMEDOUT') ||
+          err.message?.includes('serverSelectionTimeoutMS') ||
+          err.message?.includes('alert internal error') ||
+          err.message?.includes('alert number 80'));
+
+      let atlasNotice: string | undefined;
+      let failureMessage = 'MongoDB connection failed';
+
+      if (isAuthError) {
+        failureMessage = 'MongoDB authentication failed: Incorrect database username or password';
+        atlasNotice = 'Check MongoDB Atlas -> Database Access -> Database Users. Ensure the user exists and the password matches MONGODB_URI.';
+      } else if (isAtlasWhitelist) {
+        failureMessage = 'MongoDB connection failed: pending Atlas IP whitelist';
+        atlasNotice = 'MongoDB Atlas Network Access: Whitelist IP 0.0.0.0/0 in MongoDB Atlas Security Settings to allow Netlify / Cloud Run access.';
+      }
+
+      console.log('================================================================');
+      console.log('[MongoDB Connection Notice]');
+      console.log(err.message);
+      if (atlasNotice) {
+        console.log(`👉 ${atlasNotice}`);
+      }
+      console.log('Falling back to In-Memory store for uninterrupted operation.');
+      console.log('================================================================');
+
+      setDbStatus({
+        connected: true,
+        type: 'in-memory',
+        uriConfigured: true,
+        message: `${failureMessage} — running in In-Memory fallback mode.`,
+        error: err.message,
+        atlasNotice
+      });
+
+      if (!hasSeeded) {
+        hasSeeded = true;
+        await seedMongoDatabase();
+      }
+      scheduleReconnect();
+    }
+  })();
+
+  return cachedDbPromise;
 }
 
 /**
